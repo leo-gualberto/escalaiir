@@ -13,6 +13,7 @@ App de escala de voluntários dos ministérios da igreja (PWA de arquivo único)
 | `sw.js` | Service worker: cache offline e notificações push |
 | `manifest.webmanifest` | Manifesto do PWA |
 | `icon-192.png`, `icon-512.png` | Ícones do app |
+| `fontes/` | Archivo, a letra do app (licença OFL), servida daqui para funcionar offline |
 
 ## Migrações do banco
 
@@ -33,6 +34,7 @@ senão a sincronização daquela tabela para. O próprio app avisa em
 | `migracoes/migracao-equipe-checkin.sql` | Equipe de check-in: `saiu_em`, `presenca_por`, permissão `es_checkin` e trava de presença |
 | `migracoes/migracao-indisponibilidade-por-turno.sql` | Bloqueio por turno (`indisponibilidades.turnos`), regra `bloqueou()` nas trocas |
 | `migracoes/migracao-fora-da-escala.sql` | Fora da escala por equipe (`perfis.fora_da_escala`), respeitado nas trocas |
+| `migracoes/migracao-dez-recursos.sql` | Rascunho e publicar, regras da escala automática, tempo real, vaga aberta, pergunta do mês, aviso de quem não chegou, tarefas por função e treinamento (v2.0). Precisa de todas as anteriores |
 | `migracoes/correcao-agenda-token.sql` | conserta a geração do token da agenda do celular: `gen_random_bytes` mora em `extensions`, não em `public` |
 | `migracoes/migracao-codigos-acesso.sql` | contagem de uso do código, `novo_codigo()` e `revogar_acessos()` (v1.3). Código não vence: a coluna de validade existe, mas só é usada se alguém chamar `novo_codigo(perfil, dias)` |
 

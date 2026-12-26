@@ -714,6 +714,115 @@ teste('quem está fora da escala de uma equipe não entra na escala automática'
   ok(!app.candidatos(ev, tid, fid).some(p => p.id === BIA), 'fora da escala, não é');
 });
 
+/* ---------- recursos de dezembro/2026 ---------- */
+teste('regra "nunca no mesmo dia" deixa a vaga aberta; "evitar" só repete na falta', () => {
+  const db = mundo();
+  db.teams[0].funcoes = [{ id: VOZ, nome: 'Vocal', qtd: 1 }];
+  db.pessoas = [pessoa(ANA, 'Ana', [VOZ], { admin: true })];
+  db.eventos.push(evento(E0, db.eventos[0].data));
+  db.escalas = [escala(A1, E0, VOZ, ANA)];
+  db.teams[0].regras = { mesmoDia: 'nao' };
+  usar(db);
+  app.gerarEscala(db.eventos[0], false);
+  igual(escaladoEm(db, VOZ), undefined, 'nunca repete');
+  db.teams[0].regras = { mesmoDia: 'evitar' };
+  app.gerarEscala(db.eventos[0], false);
+  igual(escaladoEm(db, VOZ), ANA, 'só há ela');
+});
+
+teste('"evitar" prefere quem ainda não serve no dia, mesmo tendo servido mais no mês', () => {
+  const db = mundo();
+  db.teams[0].funcoes = [{ id: VOZ, nome: 'Vocal', qtd: 1 }];
+  const dia = db.eventos[0].data;
+  db.pessoas = [pessoa(ANA, 'Ana', [VOZ], { admin: true }), pessoa(BIA, 'Bia', [VOZ])];
+  db.eventos.push(evento(E0, dia), evento(E_RECENTE, dia.slice(0, 8) + '01'), evento(E_ANTIGO, dia.slice(0, 8) + '02'));
+  db.escalas = [escala(A1, E0, VOZ, ANA), escala(A2, E_RECENTE, VOZ, BIA), escala(ID(32), E_ANTIGO, VOZ, BIA)];
+  if (['01', '02'].includes(dia.slice(8))) return;      // no começo do mês as datas coincidem
+  usar(db);
+  app.gerarEscala(db.eventos.find(e => e.id === E1), false);
+  igual(escaladoEm(db, VOZ), BIA);
+});
+
+teste('máximo por mês é respeitado', () => {
+  const db = mundo();
+  db.teams[0].funcoes = [{ id: VOZ, nome: 'Vocal', qtd: 1 }];
+  db.teams[0].regras = { mesmoDia: 'sim', maxMes: 1 };
+  db.eventos.push(evento(E0, db.eventos[0].data));
+  db.escalas = [escala(A1, E0, VOZ, ANA)];
+  db.pessoas = [pessoa(ANA, 'Ana', [VOZ], { admin: true })];
+  usar(db);
+  app.gerarEscala(db.eventos[0], false);
+  igual(escaladoEm(db, VOZ), undefined);
+});
+
+teste('iniciante nunca fica sozinho nem com outro iniciante', () => {
+  const db = mundo();
+  db.teams[0].funcoes = [{ id: VOZ, nome: 'Vocal', qtd: 2 }];
+  db.pessoas = [pessoa(ANA, 'Ana', [VOZ], { admin: true }), pessoa(BIA, 'Bia', [VOZ]), pessoa(CAIO, 'Caio', [VOZ])];
+  db.pessoas[1].inicianteEm = [T1]; db.pessoas[2].inicianteEm = [T1];
+  usar(db);
+  app.gerarEscala(db.eventos[0], false);
+  const quem = db.escalas.map(a => a.pessoaId);
+  igual(quem.length, 2); ok(quem.includes(ANA), 'precisa de alguém experiente');
+  db.escalas = []; db.pessoas = db.pessoas.slice(1);
+  app.gerarEscala(db.eventos[0], false);
+  igual(db.escalas.length, 0, 'só iniciantes: melhor vaga aberta');
+});
+
+teste('rascunho vai para a tabela própria e volta igual; publicado vai para escalas', () => {
+  const db = usar(mundo());
+  db.escalas = [Object.assign(escala(A1, E1, VOZ, ANA), { rascunho: true }), escala(A2, E1, TEC, ANA, 'confirmado')];
+  const antes = app.achatar(db);
+  ok(!('rascunhos' in antes), 'banco antigo: nada das tabelas novas');
+  app.montar({ temNovos: true });
+  const l = app.achatar(db);
+  igual(l.escalas.map(a => a.id), [A2]); igual(l.rascunhos[0].itens.length, 1);
+  const volta = app.montar(Object.assign({ temNovos: true }, l));
+  igual(volta.escalas.filter(a => a.rascunho).map(a => [a.id, a.pessoaId, a.funcaoId, a.idx]), [[A1, ANA, VOZ, 0]]);
+  const d = app.diff(l, app.achatar(volta));
+  ok(!d.rascunhos && !d.escalas, 'ida e volta sem diferença');
+  app.montar({ perfis: [] });
+});
+
+teste('desfazer devolve só o que a ação mudou', () => {
+  const db = usar(mundo());
+  db.escalas = [escala(A1, E1, VOZ, ANA)];
+  app.comDesfazer(() => { db.escalas[0].status = 'confirmado'; });
+  db.escalas.push(escala(A2, E1, TEC, BIA));               // chegou de outra pessoa no meio
+  app.desfazer();
+  igual(app.estado.DB.escalas.map(a => [a.id, a.status]), [[A1, 'pendente'], [A2, 'pendente']]);
+});
+
+teste('vaga aberta só aparece de escala publicada, para quem sabe e está livre', () => {
+  const db = usar(mundo());
+  igual(app.vagasQuePosso(BIA).length, 0, 'ninguém escalado ainda: o líder está montando');
+  db.escalas = [escala(A1, E1, TEC, ANA)];
+  igual(app.vagasQuePosso(BIA).map(v => v.fid), [VOZ]);
+  igual(app.vagasQuePosso(ANA).length, 0, 'já serve neste culto');
+  db.indisp = [{ pessoaId: BIA, data: db.eventos[0].data, turnos: null }];
+  igual(app.vagasQuePosso(BIA).length, 0, 'bloqueou o dia');
+});
+
+teste('a resposta do mês bloqueia só o turno do culto e volta atrás', () => {
+  const db = usar(mundo()), d = db.eventos[0].data;
+  app.marcarTurnoDia(BIA, d, 'noite', true);
+  igual(db.indisp, [{ pessoaId: BIA, data: d, turnos: 'noite' }]);
+  app.marcarTurnoDia(BIA, d, 'manha', true); igual(db.indisp[0].turnos, 'manha,noite');
+  app.marcarTurnoDia(BIA, d, 'noite', false); app.marcarTurnoDia(BIA, d, 'manha', false);
+  igual(db.indisp, []);
+});
+
+teste('planilha: célula não vira fórmula e aspas são escapadas', () => {
+  igual(app.celulaCsv('=1+1'), "'=1+1");
+  igual(app.celulaCsv('Ana; "Nina"'), '"Ana; ""Nina"""');
+  igual(app.celulaCsv(null), '');
+});
+
+teste('tempo real: hora e data em formatos diferentes são o mesmo valor', () => {
+  ok(app.mesmoValor('09:00', '09:00:00')); ok(app.mesmoValor('2026-12-20T10:00:00Z', '2026-12-20T10:00:00+00:00'));
+  ok(!app.mesmoValor('09:00', '10:00')); ok(app.mesmoValor(null, undefined));
+});
+
 /* ---------- execução ---------- */
 for (const [nome, fn] of casos) {
   try { fn(); passou++; console.log('  ok   ' + nome); }

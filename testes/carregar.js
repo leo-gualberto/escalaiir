@@ -104,7 +104,10 @@ function carregar() {
     // nuvem
     'achatar', 'montar', 'diff', 'chaveDe', 'CHAVES', 'ORDEM', 'semNulo',
     'corteSync', 'dentroDaJanela', 'JANELA_SYNC_DIAS', 'TABELAS_JANELA',
-    'colunasComparaveis', 'indicePor', 'descreveConflitos'
+    'colunasComparaveis', 'indicePor', 'descreveConflitos',
+    // recursos de dezembro
+    'servemNoDia', 'iniciante', 'inicianteSobrando', 'regrasDe', 'vagasQuePosso', 'marcarTurnoDia',
+    'comDesfazer', 'desfazer', 'oferecerDesfazer', 'treinosDe', 'tarefasFeitas', 'celulaCsv', 'mesmoValor', 'nomeCurto'
   ];
   const opcionais = [];
   const todos = nomes.concat(opcionais);
